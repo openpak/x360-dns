@@ -18,7 +18,15 @@ OpenPak rather than reaching Microsoft.
 
 ## Behaviour
 
-- Mapped name, `A`: one answer, TTL 30. `AAAA`: NOERROR, empty. Any other type for a mapped name is forwarded.
-- Unmapped name: the query is forwarded unchanged to the upstream resolver; its reply is returned. Upstream failure
-  gives SERVFAIL.
-- TCP is length-prefixed; a truncated UDP reply from upstream makes the client retry over TCP, which is forwarded over TCP.
+- Mapped name, `IN` class, `A`: one authoritative answer, TTL 30, and registers the client source as a known console.
+  Other `IN` types (except `ANY`): authoritative empty `NOERROR` (NODATA), never forwarded to upstream.
+- `ANY`: `REFUSED` for every name (mapped or unmapped). Non-`IN` classes: `REFUSED`. Non-`QUERY` opcodes: `NOTIMP`.
+- Unmapped name: amplification-prone types (`TXT`, `SPF`, `NULL`, DNSSEC types, zone transfers, `MAILA`/`MAILB`) are
+  `REFUSED`. Other types are forwarded to `X360_DNS_UPSTREAM` **only** when `X360_DNS_RECURSION=known` and the source
+  is a known console (or loopback), or when `X360_DNS_RECURSION=open` is explicitly set. Unknown sources (and all
+  sources when `X360_DNS_RECURSION=off` or `X360_DNS_UPSTREAM` is empty) receive `REFUSED` with only the question
+  echoed. Upstream failure gives `SERVFAIL`.
+- UDP queries are rate-limited per `/24` (IPv4) or `/56` (IPv6) prefix with BIND-style slip (`TC=1` empty answer).
+  Oversized recursive UDP replies (past 512 B without EDNS, clamped to `X360_DNS_RECURSIVE_MAX_UDP`, default 1232 B)
+  return `TC=1` empty so clients retry over TCP.
+- TCP is length-prefixed and not rate-limited; a truncated UDP reply makes the client retry over TCP.
