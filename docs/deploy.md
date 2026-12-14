@@ -17,3 +17,9 @@ Verify from outside:
 Players should point their Xbox 360 at OpenPak's unified console DNS (`145.241.199.19`), not directly at the secondary.
 53/udp is reachable from the internet; 53/tcp answers on the box (open TCP 53 in the OCI security list for the secondary
 if truncation fallback is needed on the secondary directly).
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+Close the UDP socket and TCP listener together when the process receives a stop signal.
+Check the service logs before retrying interrupted writes.

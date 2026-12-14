@@ -5,7 +5,9 @@ package dns
 
 import (
 	"bufio"
+	"context"
 	_ "embed"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -304,7 +306,10 @@ func addrFromNetAddr(a net.Addr) netip.Addr {
 }
 
 // Serve runs UDP and TCP on addr until either fails.
-func (s *Server) Serve(addr string) error {
+func (s *Server) Serve(addr string) error { return s.ServeContext(context.Background(), addr) }
+
+// ServeContext closes both transports on shutdown or a listener failure.
+func (s *Server) ServeContext(ctx context.Context, addr string) error {
 	pc, err := net.ListenPacket("udp", addr)
 	if err != nil {
 		return err
@@ -314,7 +319,15 @@ func (s *Server) Serve(addr string) error {
 		pc.Close()
 		return err
 	}
-	return s.serve(pc, ln)
+	defer ln.Close()
+	defer pc.Close()
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close(); _ = pc.Close() })
+	defer stop()
+	err = s.serve(pc, ln)
+	if ctx.Err() != nil && errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
 }
 
 func (s *Server) serve(pc net.PacketConn, ln net.Listener) error {

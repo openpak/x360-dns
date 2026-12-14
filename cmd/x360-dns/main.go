@@ -3,9 +3,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/openpak/x360-dns/internal/dns"
@@ -67,5 +70,9 @@ func main() {
 	}
 	addr := env("X360_DNS_ADDR", ":53")
 	log.Printf("x360-dns on %s, %d names, recursion=%s, upstream=%s", addr, len(hosts), s.Recursion, s.Upstream)
-	log.Fatal(s.Serve(addr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := s.ServeContext(ctx, addr); err != nil {
+		log.Fatal(err)
+	}
 }
